@@ -19,6 +19,7 @@
    Used to detect stack overflow.  See the big comment at the top
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
+#define MAX_SLEEPING_THREADS 64
 
 /* List of processes in THREAD_READY state, that is, processes
    that are ready to run but not actually running. */
@@ -71,6 +72,23 @@ static void schedule (void);
 void thread_schedule_tail (struct thread *prev);
 static tid_t allocate_tid (void);
 
+//array for sleeping proccesses
+struct SleepArrayElem
+{
+  struct thread * thread;
+  int64_t time_of_awakening;
+};
+struct SleepArrayElem SleepingThreads[MAX_SLEEPING_THREADS];
+
+void array_init()
+{
+  for (int i=0;i<MAX_SLEEPING_THREADS;i++)
+  {
+    SleepingThreads[i].thread = NULL;
+    SleepingThreads[i].time_of_awakening = INT64_MAX;
+  }
+}
+
 /* Initializes the threading system by transforming the code
    that's currently running into a thread.  This can't work in
    general and it is possible in this case only because loader.S
@@ -92,6 +110,7 @@ thread_init (void)
   lock_init (&tid_lock);
   list_init (&ready_list);
   list_init (&all_list);
+  array_init();
 
   /* Set up a thread structure for the running thread. */
   initial_thread = running_thread ();
@@ -585,3 +604,88 @@ allocate_tid (void)
 /* Offset of `stack' member within `struct thread'.
    Used by switch.S, which can't figure it out on its own. */
 uint32_t thread_stack_ofs = offsetof (struct thread, stack);
+
+
+////////////////////////
+void
+insert_in_sleeping_array (struct thread * cur, int64_t time_of_awakening)
+{
+  int i = 0;
+  while (SleepingThreads[i].thread != NULL) i++;
+
+  if (i>=64)
+    printf("sleeping array overflow\n");
+  else
+  {
+    SleepingThreads[i].thread = cur;
+    SleepingThreads[i].time_of_awakening = time_of_awakening;
+  }
+}
+
+void
+sort_sleeping_array()
+{
+  int j;
+  struct SleepArrayElem x;
+  for (int i=1;i<MAX_SLEEPING_THREADS;i++)
+  {
+    j = i;
+    x = SleepingThreads[i];
+    while (j>0 && x.time_of_awakening < SleepingThreads[j-1].time_of_awakening)
+    {
+      SleepingThreads[j] = SleepingThreads[j-1];
+      j--;
+    }
+    SleepingThreads[j] = x;
+  }
+}
+
+void
+put_current_thread_to_sleep(int64_t time_of_awakening)
+{
+  struct thread * cur = thread_current();
+  enum intr_level old_level;
+
+  ASSERT (!intr_context ());
+  old_level = intr_disable ();
+
+  insert_in_sleeping_array(cur, time_of_awakening);
+  sort_sleeping_array();
+
+  cur->status = THREAD_SLEEPING;
+  schedule();
+
+  intr_set_level (old_level);
+}
+
+_Bool 
+check_awakening_time(int64_t ticks)
+{
+  if (SleepingThreads[0].thread == NULL)
+    return 0;
+
+  if (ticks >= SleepingThreads[0].time_of_awakening)
+    return 1;
+  
+  return 0;
+}
+
+void
+awake_thread()
+{
+  struct thread * thread_to_awake = SleepingThreads[0].thread;
+  enum intr_level old_level;
+
+  old_level = intr_disable ();
+  thread_to_awake->status = THREAD_READY;
+  list_push_back(&ready_list, &thread_to_awake->elem);
+  intr_set_level(old_level);
+
+
+  for (int i=0;i<MAX_SLEEPING_THREADS-1;i++)
+  {
+    SleepingThreads[i] = SleepingThreads[i+1];
+  }
+  SleepingThreads[MAX_SLEEPING_THREADS-1].thread = NULL;
+  SleepingThreads[MAX_SLEEPING_THREADS-1].time_of_awakening = INT64_MAX;
+}
