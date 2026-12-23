@@ -689,3 +689,39 @@ awake_thread()
   SleepingThreads[MAX_SLEEPING_THREADS-1].thread = NULL;
   SleepingThreads[MAX_SLEEPING_THREADS-1].time_of_awakening = INT64_MAX;
 }
+
+
+/////////////////////
+//dop
+
+void thread_pause(tid_t t)
+{
+  struct list_elem *e;
+
+  for (e = list_begin (&all_list); e != list_end (&all_list); e = list_next (e))
+  {
+    struct thread *f = list_entry (e, struct thread, elem);
+    
+    if (f->tid == t)
+    {
+      f->status = THREAD_BLOCKED;
+      break;
+    }
+  }
+}
+
+void thread_resume(tid_t t)
+{
+  struct list_elem *e;
+
+  for (e = list_begin (&all_list); e != list_end (&all_list); e = list_next (e))
+  {
+    struct thread *f = list_entry (e, struct thread, elem);
+    
+    if (f->tid == t)
+    {
+      f->status = THREAD_READY;
+      break;
+    }
+  }
+}
