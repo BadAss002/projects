@@ -700,11 +700,30 @@ void thread_pause(tid_t t)
 
   for (e = list_begin (&all_list); e != list_end (&all_list); e = list_next (e))
   {
-    struct thread *f = list_entry (e, struct thread, elem);
+    struct thread *f = list_entry (e, struct thread, allelem);
     
     if (f->tid == t)
     {
-      f->status = THREAD_BLOCKED;
+      //printf("found proccess\n");
+      if (f->status == THREAD_READY)
+      {
+        list_remove(&f->elem);
+        f->status = THREAD_BLOCKED;
+      }
+      else if (f->status == THREAD_SLEEPING)
+      {
+        int i = 0;
+        while (SleepingThreads[i++].thread != f);
+        i--;
+
+        SleepingThreads[i].thread = NULL;
+        SleepingThreads[i].time_of_awakening = INT64_MAX;
+
+        sort_sleeping_array();
+
+        f->status = THREAD_BLOCKED;
+      }
+
       break;
     }
   }
@@ -716,11 +735,12 @@ void thread_resume(tid_t t)
 
   for (e = list_begin (&all_list); e != list_end (&all_list); e = list_next (e))
   {
-    struct thread *f = list_entry (e, struct thread, elem);
+    struct thread *f = list_entry (e, struct thread, allelem);
     
     if (f->tid == t)
     {
       f->status = THREAD_READY;
+      list_push_back(&ready_list, &f->elem);
       break;
     }
   }

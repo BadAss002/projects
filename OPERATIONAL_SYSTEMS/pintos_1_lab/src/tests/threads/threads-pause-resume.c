@@ -12,7 +12,7 @@ void func()
 {
   while (1)
   {
-    printf("%s\n", thread_current()->name);
+    printf("%s, status: %d\n", thread_current()->name, thread_current()->status);
     timer_msleep(1000);
   }
 }
@@ -34,7 +34,7 @@ void test_threads_pause_resume(void)
 
   timer_msleep(4000);
 
-  thread_resume(b);
+  thread_resume(a);
   msg("thread %s resumed", name1);
 
   timer_msleep(4000);
